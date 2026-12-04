@@ -1,6 +1,5 @@
-import PageHero from "@/components/PageHero";
 import FinancialDocuments from "@/components/FinancialDocuments";
-import { listFinancialDocuments, type FinancialDocument } from "@/lib/r2";
+import { listFinancialDocuments, type FinancialDocument } from "@/lib/documents";
 import { getSession } from "@/lib/auth";
 
 export default async function AnnualFinancialStatementsPage() {
@@ -16,17 +15,11 @@ export default async function AnnualFinancialStatementsPage() {
   const session = await getSession();
 
   return (
-    <PageHero
-      eyebrow="Investor Relations"
-      title="Annual Financial Statements"
-      description="Audited annual financial statements published by Ridi Hydropower."
-    >
-      <FinancialDocuments
-        category="annual"
-        initialDocuments={documents}
-        initialError={error}
-        isAdmin={!!session}
-      />
-    </PageHero>
+    <FinancialDocuments
+      category="annual"
+      initialDocuments={documents}
+      initialError={error}
+      isAdmin={!!session}
+    />
   );
 }

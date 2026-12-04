@@ -6,7 +6,7 @@ export default function PageHero({
   description,
   children,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   description: string;
   children?: ReactNode;
@@ -14,9 +14,11 @@ export default function PageHero({
   return (
     <section className="min-h-screen bg-slate-50 text-slate-800">
       <div className="max-w-5xl mx-auto px-6 lg:px-8 pt-40 pb-32">
-        <span className="text-xs font-bold uppercase tracking-widest text-cyan-600 mb-4 block font-mono">
-          {eyebrow}
-        </span>
+        {eyebrow && (
+          <span className="text-xs font-bold uppercase tracking-widest text-cyan-600 mb-4 block font-mono">
+            {eyebrow}
+          </span>
+        )}
         <h1 className="text-4xl md:text-5xl lg:text-6xl font-black tracking-tight mb-8 text-sky-900 font-mono uppercase">
           {title}
         </h1>

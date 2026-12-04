@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
+import { getStoredPasswordHash } from "./password-reset";
 
 const SESSION_COOKIE = "ridi_session";
 const SESSION_DURATION_SECONDS = 60 * 60; // 1 hour
@@ -84,7 +85,11 @@ export async function verifyCredentials(
   const adminEmail = process.env.ADMIN_EMAIL;
   const adminPasswordHashEncoded = process.env.ADMIN_PASSWORD_HASH;
 
-  if (!adminEmail || !adminPasswordHashEncoded) {
+  // A password set through "Forgot password" (saved in Appwrite) takes
+  // precedence over the env var, which is only the initial password.
+  const storedHash = await getStoredPasswordHash();
+
+  if (!adminEmail || (!storedHash && !adminPasswordHashEncoded)) {
     throw new Error(
       "ADMIN_EMAIL and ADMIN_PASSWORD_HASH must be configured."
     );
@@ -93,10 +98,9 @@ export async function verifyCredentials(
   // Stored base64-encoded: a raw bcrypt hash contains `$2b$12$...`, and env
   // file loaders (including Next's) treat `$name` as variable interpolation,
   // silently corrupting the hash. Base64 sidesteps that entirely.
-  const adminPasswordHash = Buffer.from(
-    adminPasswordHashEncoded,
-    "base64"
-  ).toString("utf8");
+  const adminPasswordHash =
+    storedHash ??
+    Buffer.from(adminPasswordHashEncoded!, "base64").toString("utf8");
 
   const emailMatches =
     email.trim().toLowerCase() === adminEmail.trim().toLowerCase();

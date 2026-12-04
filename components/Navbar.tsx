@@ -6,10 +6,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   AlertCircle,
+  CheckCircle2,
   ChevronDown,
+  KeyRound,
   Loader2,
   LogIn,
   LogOut,
+  Mail,
   Menu,
   X,
 } from "lucide-react";
@@ -73,6 +76,12 @@ export default function Navbar({
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "forgot" | "reset">("login");
+  const [otpCode, setOtpCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [sentTo, setSentTo] = useState("");
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   if (isAuthenticated !== prevIsAuthenticated) {
     setPrevIsAuthenticated(isAuthenticated);
@@ -99,7 +108,68 @@ export default function Navbar({
     setEmail("");
     setPassword("");
     setLoginError(null);
+    setAuthNotice(null);
+    setAuthMode("login");
     setShowLogin(true);
+  }
+
+  function switchAuthMode(mode: "login" | "forgot" | "reset") {
+    setLoginError(null);
+    setAuthMode(mode);
+    if (mode === "reset") {
+      setOtpCode("");
+      setNewPassword("");
+      setConfirmPassword("");
+    }
+  }
+
+  async function handleSendResetCode() {
+    setLoggingIn(true);
+    setLoginError(null);
+    setAuthNotice(null);
+
+    try {
+      const res = await fetch("/api/auth/forgot-password", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not send the code");
+      setSentTo(data.sentTo);
+      switchAuthMode("reset");
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : "Could not send the code");
+    } finally {
+      setLoggingIn(false);
+    }
+  }
+
+  async function handleResetPassword(event: FormEvent) {
+    event.preventDefault();
+    setLoginError(null);
+
+    if (newPassword !== confirmPassword) {
+      setLoginError("Passwords do not match");
+      return;
+    }
+
+    setLoggingIn(true);
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: otpCode, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Reset failed");
+      setPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setOtpCode("");
+      switchAuthMode("login");
+      setAuthNotice("Password updated. Sign in with your new password.");
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : "Reset failed");
+    } finally {
+      setLoggingIn(false);
+    }
   }
 
   function closeLoginModal() {
@@ -563,10 +633,144 @@ export default function Navbar({
               id="login-dialog-title"
               className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-500 font-mono mb-6"
             >
-              <LogIn className="w-3.5 h-3.5" strokeWidth={2} />
-              Admin Login
+              {authMode === "login" ? (
+                <LogIn className="w-3.5 h-3.5" strokeWidth={2} />
+              ) : (
+                <KeyRound className="w-3.5 h-3.5" strokeWidth={2} />
+              )}
+              {authMode === "login" ? "Admin Login" : "Reset Password"}
             </div>
 
+            {authMode === "forgot" && (
+              <div className="space-y-4">
+                <p className="text-sm text-slate-600">
+                  We&apos;ll email a 6-digit code to the admin&apos;s registered
+                  email address. The code is valid for 10 minutes.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleSendResetCode}
+                  disabled={loggingIn}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-sky-900 text-white text-xs font-bold uppercase tracking-widest hover:bg-cyan-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {loggingIn ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Mail className="w-3.5 h-3.5" strokeWidth={2} />
+                  )}
+                  {loggingIn ? "Sending..." : "Send Code"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchAuthMode("login")}
+                  className="w-full text-xs font-semibold text-slate-500 hover:text-cyan-600 transition-colors"
+                >
+                  Back to login
+                </button>
+                {loginError && (
+                  <p className="flex items-center gap-2 text-xs text-red-500">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {loginError}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {authMode === "reset" && (
+              <form onSubmit={handleResetPassword} className="space-y-4">
+                <p className="text-sm text-slate-600">
+                  Enter the code sent to{" "}
+                  <span className="font-semibold">{sentTo}</span> and choose a
+                  new password.
+                </p>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                    6-digit code
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="\d{6}"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(event) =>
+                      setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                    }
+                    className="w-full px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-lg tracking-[0.5em] font-mono text-center focus:outline-none focus:ring-2 focus:ring-cyan-500/40"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                    New password (at least 12 characters)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={12}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(event) => setNewPassword(event.target.value)}
+                    className="w-full px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/40"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                    Confirm new password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={12}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    className="w-full px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/40"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={
+                    loggingIn ||
+                    otpCode.length !== 6 ||
+                    !newPassword ||
+                    !confirmPassword
+                  }
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-sky-900 text-white text-xs font-bold uppercase tracking-widest hover:bg-cyan-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {loggingIn ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <KeyRound className="w-3.5 h-3.5" strokeWidth={2} />
+                  )}
+                  {loggingIn ? "Saving..." : "Reset Password"}
+                </button>
+                <div className="flex justify-between text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={handleSendResetCode}
+                    disabled={loggingIn}
+                    className="text-slate-500 hover:text-cyan-600 transition-colors disabled:opacity-50"
+                  >
+                    Resend code
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchAuthMode("login")}
+                    className="text-slate-500 hover:text-cyan-600 transition-colors"
+                  >
+                    Back to login
+                  </button>
+                </div>
+                {loginError && (
+                  <p className="flex items-center gap-2 text-xs text-red-500">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {loginError}
+                  </p>
+                )}
+              </form>
+            )}
+
+            {authMode === "login" && (
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-500 mb-1.5">
@@ -594,6 +798,18 @@ export default function Navbar({
                   onChange={(event) => setPassword(event.target.value)}
                   className="w-full px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/40"
                 />
+                <div className="mt-1.5 text-right">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthNotice(null);
+                      switchAuthMode("forgot");
+                    }}
+                    className="text-xs font-semibold text-slate-500 hover:text-cyan-600 transition-colors"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
               </div>
 
               <button
@@ -614,7 +830,13 @@ export default function Navbar({
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {loginError}
                 </p>
               )}
+              {authNotice && !loginError && (
+                <p className="flex items-center gap-2 text-xs text-emerald-600">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> {authNotice}
+                </p>
+              )}
             </form>
+            )}
           </div>
         </div>
       )}

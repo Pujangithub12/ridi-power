@@ -1,21 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getNewsDocumentDownloadUrl, isKnownNewsDocumentKey } from "@/lib/news";
+import { getNewsDocument, isKnownNewsDocumentKey } from "@/lib/news";
+import { fileDownloadResponse, isNotFoundError } from "@/lib/appwrite";
 
 export async function GET(request: NextRequest) {
   const key = request.nextUrl.searchParams.get("key");
-  const title = request.nextUrl.searchParams.get("title") ?? "document";
+  const title = request.nextUrl.searchParams.get("title") || "document";
 
-  if (!key || key.includes("..") || !isKnownNewsDocumentKey(key)) {
+  if (!key || !isKnownNewsDocumentKey(key)) {
     return NextResponse.json({ error: "Invalid key" }, { status: 400 });
   }
 
   try {
-    const url = await getNewsDocumentDownloadUrl(key, title);
-    return NextResponse.redirect(url);
+    const data = await getNewsDocument(key);
+    return fileDownloadResponse(data, `${title}.pdf`);
   } catch (error) {
-    console.error("Failed to generate download link", error);
+    if (isNotFoundError(error)) {
+      return NextResponse.json({ error: "Document not found" }, { status: 404 });
+    }
+    console.error("Failed to download document", error);
     return NextResponse.json(
-      { error: "Failed to generate download link" },
+      { error: "Failed to download document" },
       { status: 500 }
     );
   }
