@@ -108,7 +108,20 @@ export async function getFileInfo(fileId: string): Promise<Models.File> {
 }
 
 export async function downloadFile(fileId: string): Promise<ArrayBuffer> {
-  return getStorage().getFileDownload({ bucketId: getBucketId(), fileId });
+  // Typed as ArrayBuffer, but the SDK parses any response served as
+  // application/json — so our .json files come back as plain objects/arrays.
+  const result: unknown = await getStorage().getFileDownload({
+    bucketId: getBucketId(),
+    fileId,
+  });
+
+  if (result instanceof ArrayBuffer) return result;
+  if (ArrayBuffer.isView(result)) {
+    return new Uint8Array(result.buffer, result.byteOffset, result.byteLength)
+      .slice().buffer;
+  }
+  // Re-serialise the already-parsed JSON so callers always get bytes.
+  return new TextEncoder().encode(JSON.stringify(result)).buffer;
 }
 
 export async function renameFile(fileId: string, name: string): Promise<void> {

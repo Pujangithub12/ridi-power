@@ -50,8 +50,10 @@ async function readJson<T>(fileId: string): Promise<T> {
   return JSON.parse(Buffer.from(data).toString("utf8")) as T;
 }
 
-async function saveJson(prefix: string, name: string, value: unknown) {
-  await uploadFile(newFileId(prefix), name, Buffer.from(JSON.stringify(value)));
+async function saveJson(prefix: string, name: string, value: unknown): Promise<string> {
+  const fileId = newFileId(prefix);
+  await uploadFile(fileId, name, Buffer.from(JSON.stringify(value)));
+  return fileId;
 }
 
 async function deleteAll(fileIds: string[]) {
@@ -75,9 +77,55 @@ export function maskEmail(email: string): string {
 
 export type RequestOtpResult = "sent" | "cooldown";
 
+/**
+ * A failure whose `publicMessage` is safe to show the admin in the browser —
+ * it names the step that failed (config, storage, email) without secrets.
+ */
+export class PasswordResetError extends Error {
+  constructor(public publicMessage: string, cause?: unknown) {
+    super(publicMessage, { cause });
+    this.name = "PasswordResetError";
+  }
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function assertConfigured() {
+  const required = [
+    "AUTH_SECRET",
+    "RESEND_API_KEY",
+    "APPWRITE_ENDPOINT",
+    "APPWRITE_PROJECT_ID",
+    "APPWRITE_API_KEY",
+    "APPWRITE_BUCKET_ID",
+  ];
+  const missing = required.filter((name) => !process.env[name]);
+  if (missing.length > 0) {
+    throw new PasswordResetError(
+      `Password reset isn't set up on the server. Missing environment variable(s): ${missing.join(", ")}.`
+    );
+  }
+  if ((process.env.AUTH_SECRET ?? "").length < 32) {
+    throw new PasswordResetError("AUTH_SECRET must be at least 32 characters.");
+  }
+}
+
 /** Emails a fresh 6-digit code to RESET_EMAIL, replacing any earlier code. */
 export async function requestPasswordResetOtp(): Promise<RequestOtpResult> {
-  const existing = await listFilesWithPrefix(OTP_PREFIX);
+  assertConfigured();
+
+  let existing: Awaited<ReturnType<typeof listFilesWithPrefix>>;
+  try {
+    existing = await listFilesWithPrefix(OTP_PREFIX);
+  } catch (error) {
+    throw new PasswordResetError(
+      `Could not reach Appwrite storage: ${describe(error)}`,
+      error
+    );
+  }
+
   if (existing.length > 0) {
     const latest = await readJson<OtpRecord>(existing[0].$id).catch(() => null);
     if (latest && Date.now() - latest.issuedAt < OTP_RESEND_COOLDOWN_MS) {
@@ -97,16 +145,34 @@ export async function requestPasswordResetOtp(): Promise<RequestOtpResult> {
   };
 
   await deleteAll(existing.map((f) => f.$id));
-  await saveJson(OTP_PREFIX, "otp.json", record);
 
-  await sendEmail({
-    to: RESET_EMAIL,
-    subject: `Ridi Hydropower admin password reset code: ${code}`,
-    text: `Your password reset code is ${code}.\n\nIt expires in 10 minutes. If you didn't request this, you can ignore this email — your password has not been changed.`,
-    html: `<p>Your Ridi Hydropower admin password reset code is:</p>
+  let otpFileId: string;
+  try {
+    otpFileId = await saveJson(OTP_PREFIX, "otp.json", record);
+  } catch (error) {
+    throw new PasswordResetError(
+      `Could not save the reset code in Appwrite: ${describe(error)}`,
+      error
+    );
+  }
+
+  try {
+    await sendEmail({
+      to: RESET_EMAIL,
+      subject: `Ridi Hydropower admin password reset code: ${code}`,
+      text: `Your password reset code is ${code}.\n\nIt expires in 10 minutes. If you didn't request this, you can ignore this email — your password has not been changed.`,
+      html: `<p>Your Ridi Hydropower admin password reset code is:</p>
 <p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p>
 <p>It expires in 10 minutes. If you didn't request this, you can ignore this email — your password has not been changed.</p>`,
-  });
+    });
+  } catch (error) {
+    // Don't leave an unusable code behind — it would block retries via the cooldown.
+    await deleteAll([otpFileId]);
+    throw new PasswordResetError(
+      `The email could not be sent: ${describe(error)}`,
+      error
+    );
+  }
 
   return "sent";
 }

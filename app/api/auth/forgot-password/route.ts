@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   maskEmail,
+  PasswordResetError,
   requestPasswordResetOtp,
   RESET_EMAIL,
 } from "@/lib/password-reset";
@@ -18,7 +19,12 @@ export async function POST() {
   } catch (error) {
     console.error("Failed to send password reset code", error);
     return NextResponse.json(
-      { error: "Could not send the reset code. Please try again later." },
+      {
+        error:
+          error instanceof PasswordResetError
+            ? error.publicMessage
+            : "Could not send the reset code. Please try again later.",
+      },
       { status: 500 }
     );
   }

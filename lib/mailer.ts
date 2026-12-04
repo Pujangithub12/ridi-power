@@ -31,7 +31,14 @@ export async function sendEmail(params: {
   });
 
   if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    throw new Error(`Resend request failed (${res.status}): ${detail}`);
+    const body = await res.text().catch(() => "");
+    let detail = body;
+    try {
+      const parsed = JSON.parse(body) as { message?: string };
+      if (parsed.message) detail = parsed.message;
+    } catch {
+      // not JSON — keep the raw text
+    }
+    throw new Error(`Resend rejected the request (${res.status}): ${detail}`);
   }
 }
