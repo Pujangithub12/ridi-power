@@ -1,7 +1,6 @@
 "use client";
 
 import { ReactNode } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -57,40 +56,17 @@ export default function DisclosureShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pt-20">
       {/* Banner */}
-      <section className="relative overflow-hidden bg-sky-950">
-        <Image
-          src="/ridi-khola-hydro.jpg"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover opacity-30"
-        />
-        <div className="absolute inset-0 bg-linear-to-r from-sky-950 via-sky-950/85 to-sky-900/40" />
-
-        <div className="relative max-w-7xl mx-auto px-6 lg:px-8 py-14 md:py-20">
-          <nav
-            aria-label="Breadcrumb"
-            className="flex items-center gap-1.5 text-xs font-semibold text-cyan-200/80 mb-6"
-          >
-            <Link href="/home" className="hover:text-white transition-colors">
-              Home
-            </Link>
-            <ChevronRight className="w-3.5 h-3.5" />
-            <span>Disclosure</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-            <span className="text-white">{active.label}</span>
-          </nav>
-
+      <section className="bg-white border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-8 md:py-10">
           <div className="flex items-start gap-4 md:gap-5">
-            <div className="hidden sm:flex w-14 h-14 md:w-16 md:h-16 shrink-0 rounded-2xl bg-cyan-500/15 ring-1 ring-cyan-400/30 items-center justify-center text-cyan-300">
+            <div className="hidden sm:flex w-14 h-14 md:w-16 md:h-16 shrink-0 rounded-2xl bg-cyan-50 ring-1 ring-cyan-100 items-center justify-center text-cyan-600">
               <ActiveIcon className="w-7 h-7 md:w-8 md:h-8" strokeWidth={1.5} />
             </div>
             <div>
-              <h1 className="text-3xl md:text-5xl font-black tracking-tight text-white mb-3">
+              <h1 className="text-3xl md:text-5xl font-black tracking-tight text-sky-900 mb-2">
                 {active.label}
               </h1>
-              <p className="text-sm md:text-base text-slate-300 leading-relaxed max-w-2xl">
+              <p className="text-sm md:text-base text-slate-500 leading-relaxed max-w-2xl">
                 {active.description}
               </p>
             </div>
